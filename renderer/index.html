@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src blob:; frame-src blob:;">
   <title>Base64 ↔ PDF Offline Converter</title>
   <style>
     :root {
@@ -25,11 +26,12 @@
 
     body {
       margin: 0;
-      padding: 24px 16px 48px;
+      padding: 24px 20px 40px;
       background: var(--bg);
       color: var(--text);
       font-family: var(--font);
       line-height: 1.5;
+      user-select: none;
     }
 
     .container {
@@ -135,6 +137,7 @@
       padding: 10px 12px;
       font-family: var(--mono);
       font-size: 0.85rem;
+      user-select: text;
     }
 
     input[type="text"] {
@@ -143,7 +146,7 @@
     }
 
     textarea {
-      min-height: 180px;
+      min-height: 170px;
       resize: vertical;
     }
 
@@ -204,16 +207,6 @@
       border-color: var(--accent-hover);
     }
 
-    .btn-danger {
-      border-color: rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
-    }
-
-    .btn-danger:hover:not(:disabled) {
-      background: rgba(239, 68, 68, 0.15);
-      border-color: var(--danger);
-    }
-
     .status {
       margin-top: 12px;
       padding: 10px 12px;
@@ -245,7 +238,7 @@
 
     iframe.pdf-preview {
       width: 100%;
-      height: 460px;
+      height: 440px;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: #fff;
@@ -267,10 +260,9 @@
   <div class="container">
     <header>
       <div>
-        <h1>Base64 ↔ PDF Converter <span class="badge">100% Offline</span></h1>
-        <p class="subtitle">All processing happens locally on your machine. Nothing leaves your computer.</p>
+        <h1>Base64 ↔ PDF Converter <span class="badge">100% Offline Desktop App</span></h1>
+        <p class="subtitle">Runs directly in Chromium with no local server or internet connection.</p>
       </div>
-      <button id="shutdownBtn" class="btn btn-danger" type="button">Stop Server</button>
     </header>
 
     <div class="tabs" role="tablist">
@@ -281,8 +273,7 @@
     <!-- Tab 1: Base64 -> PDF -->
     <section id="tab-b64-to-pdf" class="panel active">
       <div id="b64Dropzone" class="dropzone">
-        <div>Drop a <strong>.txt / Base64 file</strong> here, or click to browse</div>
-        <input id="b64FileInput" type="file" accept=".txt,.b64,.base64,text/plain" hidden>
+        <div>Drop a <strong>.txt / Base64 file</strong> here, or click to select a file</div>
       </div>
 
       <label for="b64Input">Or paste Base64 string (raw Base64 or <code>data:application/pdf;base64,...</code>):</label>
@@ -297,7 +288,7 @@
 
       <div class="row">
         <button id="convertToPdfBtn" class="btn btn-primary" type="button">Convert &amp; Preview PDF</button>
-        <button id="downloadPdfBtn" class="btn" type="button" disabled>Download PDF</button>
+        <button id="savePdfBtn" class="btn" type="button" disabled>Save PDF...</button>
         <button id="clearB64Btn" class="btn" type="button">Clear</button>
       </div>
 
@@ -312,8 +303,7 @@
     <!-- Tab 2: PDF -> Base64 -->
     <section id="tab-pdf-to-b64" class="panel">
       <div id="pdfDropzone" class="dropzone">
-        <div>Drop a <strong>.pdf file</strong> here, or click to browse</div>
-        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden>
+        <div>Drop a <strong>.pdf file</strong> here, or click to select a file</div>
       </div>
 
       <div class="row">
@@ -330,7 +320,7 @@
 
       <div class="row" style="margin-top: 12px;">
         <button id="copyB64Btn" class="btn btn-primary" type="button" disabled>Copy Base64</button>
-        <button id="downloadTxtBtn" class="btn" type="button" disabled>Download .txt</button>
+        <button id="saveTxtBtn" class="btn" type="button" disabled>Save .txt...</button>
         <button id="clearPdfBtn" class="btn" type="button">Clear</button>
       </div>
 
@@ -339,14 +329,19 @@
   </div>
 
   <script>
-    // Tab switching
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    const api = window.electronAPI;
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabName);
       });
+      document.querySelectorAll('.panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'tab-' + tabName);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
     function showStatus(el, msg, isError) {
@@ -367,100 +362,97 @@
 
     // --- Base64 -> PDF ---
     const b64Dropzone = document.getElementById('b64Dropzone');
-    const b64FileInput = document.getElementById('b64FileInput');
     const b64Input = document.getElementById('b64Input');
     const pdfFilename = document.getElementById('pdfFilename');
     const convertToPdfBtn = document.getElementById('convertToPdfBtn');
-    const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+    const savePdfBtn = document.getElementById('savePdfBtn');
     const clearB64Btn = document.getElementById('clearB64Btn');
     const b64Status = document.getElementById('b64Status');
     const pdfPreviewWrap = document.getElementById('pdfPreviewWrap');
     const pdfPreview = document.getElementById('pdfPreview');
 
     let currentPdfUrl = null;
-    let currentPdfName = 'converted.pdf';
+    let lastDecodedBase64 = '';
 
-    function setupDropzone(zone, input, onFile) {
-      zone.addEventListener('click', () => input.click());
-      zone.addEventListener('dragover', e => {
-        e.preventDefault();
-        zone.classList.add('dragover');
-      });
-      zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
-      zone.addEventListener('drop', e => {
-        e.preventDefault();
-        zone.classList.remove('dragover');
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-          onFile(e.dataTransfer.files[0]);
-        }
-      });
-      input.addEventListener('change', () => {
-        if (input.files && input.files[0]) {
-          onFile(input.files[0]);
-          input.value = '';
-        }
-      });
-    }
-
-    setupDropzone(b64Dropzone, b64FileInput, async file => {
-      clearStatus(b64Status);
-      b64Input.value = await file.text();
-      const base = file.name.replace(/\.[^.]+$/, '');
-      if (base) pdfFilename.value = base + '.pdf';
-      showStatus(b64Status, `Loaded ${file.name} (${formatBytes(file.size)}). Click "Convert & Preview PDF".`, false);
+    b64Dropzone.addEventListener('click', async () => {
+      try {
+        const res = await api.openBase64Dialog();
+        if (!res) return;
+        loadBase64Content(res.fileName, res.size, res.text);
+      } catch (err) {
+        showStatus(b64Status, err.message || 'Failed to open file.', true);
+      }
     });
+
+    b64Dropzone.addEventListener('dragover', e => {
+      e.preventDefault();
+      b64Dropzone.classList.add('dragover');
+    });
+    b64Dropzone.addEventListener('dragleave', () => b64Dropzone.classList.remove('dragover'));
+    b64Dropzone.addEventListener('drop', async e => {
+      e.preventDefault();
+      b64Dropzone.classList.remove('dragover');
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      const text = await file.text();
+      loadBase64Content(file.name, file.size, text);
+    });
+
+    function loadBase64Content(fileName, size, text) {
+      clearStatus(b64Status);
+      b64Input.value = text;
+      const base = fileName.replace(/\.[^.]+$/, '');
+      if (base) pdfFilename.value = base + '.pdf';
+      showStatus(b64Status, `Loaded ${fileName} (${formatBytes(size)}). Click "Convert & Preview PDF".`, false);
+    }
 
     convertToPdfBtn.addEventListener('click', async () => {
       clearStatus(b64Status);
       const raw = b64Input.value.trim();
       if (!raw) {
-        showStatus(b64Status, 'Please paste Base64 text or drop a Base64 file first.', true);
+        showStatus(b64Status, 'Please paste Base64 text or select a Base64 file first.', true);
         return;
       }
       convertToPdfBtn.disabled = true;
       convertToPdfBtn.textContent = 'Converting...';
       try {
-        const res = await fetch('/api/decode', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ base64: raw, filename: pdfFilename.value })
-        });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({ error: 'Conversion failed' }));
-          throw new Error(errData.error || 'Conversion failed');
-        }
-        const blob = await res.blob();
+        const pdfBytes = await api.decodeBase64(raw);
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
         if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
         currentPdfUrl = URL.createObjectURL(blob);
-        currentPdfName = (pdfFilename.value.trim() || 'converted.pdf');
-        if (!currentPdfName.toLowerCase().endsWith('.pdf')) currentPdfName += '.pdf';
+        lastDecodedBase64 = raw;
 
         pdfPreview.src = currentPdfUrl;
         pdfPreviewWrap.classList.add('show');
-        downloadPdfBtn.disabled = false;
+        savePdfBtn.disabled = false;
         showStatus(b64Status, `Valid PDF generated (${formatBytes(blob.size)}).`, false);
       } catch (err) {
-        showStatus(b64Status, err.message, true);
+        showStatus(b64Status, err.message || 'Conversion failed.', true);
       } finally {
         convertToPdfBtn.disabled = false;
         convertToPdfBtn.textContent = 'Convert & Preview PDF';
       }
     });
 
-    downloadPdfBtn.addEventListener('click', () => {
-      if (!currentPdfUrl) return;
-      const a = document.createElement('a');
-      a.href = currentPdfUrl;
-      a.download = currentPdfName;
-      a.click();
+    savePdfBtn.addEventListener('click', async () => {
+      if (!lastDecodedBase64) return;
+      try {
+        const saved = await api.savePdfDialog(lastDecodedBase64, pdfFilename.value);
+        if (saved) {
+          showStatus(b64Status, `Saved PDF to ${saved.filePath} (${formatBytes(saved.bytes)}).`, false);
+        }
+      } catch (err) {
+        showStatus(b64Status, err.message || 'Failed to save PDF.', true);
+      }
     });
 
     clearB64Btn.addEventListener('click', () => {
       b64Input.value = '';
+      lastDecodedBase64 = '';
       clearStatus(b64Status);
       pdfPreview.src = 'about:blank';
       pdfPreviewWrap.classList.remove('show');
-      downloadPdfBtn.disabled = true;
+      savePdfBtn.disabled = true;
       if (currentPdfUrl) {
         URL.revokeObjectURL(currentPdfUrl);
         currentPdfUrl = null;
@@ -469,40 +461,65 @@
 
     // --- PDF -> Base64 ---
     const pdfDropzone = document.getElementById('pdfDropzone');
-    const pdfFileInput = document.getElementById('pdfFileInput');
     const dataUriToggle = document.getElementById('dataUriToggle');
     const pdfFileMeta = document.getElementById('pdfFileMeta');
     const b64Output = document.getElementById('b64Output');
     const copyB64Btn = document.getElementById('copyB64Btn');
-    const downloadTxtBtn = document.getElementById('downloadTxtBtn');
+    const saveTxtBtn = document.getElementById('saveTxtBtn');
     const clearPdfBtn = document.getElementById('clearPdfBtn');
     const pdfStatus = document.getElementById('pdfStatus');
 
-    let lastPdfFile = null;
+    let lastPdfName = 'pdf';
     let lastRawBase64 = '';
 
-    async function encodePdfFile(file) {
-      clearStatus(pdfStatus);
-      lastPdfFile = file;
-      pdfFileMeta.textContent = `${file.name} (${formatBytes(file.size)})`;
-      const form = new FormData();
-      form.append('file', file);
-      form.append('dataUri', 'false');
+    pdfDropzone.addEventListener('click', async () => {
       try {
-        const res = await fetch('/api/encode', { method: 'POST', body: form });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Encoding failed');
-        lastRawBase64 = data.base64;
-        renderB64Output();
-        copyB64Btn.disabled = false;
-        downloadTxtBtn.disabled = false;
-        showStatus(pdfStatus, `Encoded ${formatBytes(data.pdfBytes)} PDF into ${data.base64Length.toLocaleString()} Base64 characters.`, false);
+        const res = await api.openPdfDialog();
+        if (!res) return;
+        applyEncodedPdf(res.fileName, res.pdfBytes, res.base64);
+      } catch (err) {
+        showStatus(pdfStatus, err.message || 'Failed to encode PDF.', true);
+      }
+    });
+
+    pdfDropzone.addEventListener('dragover', e => {
+      e.preventDefault();
+      pdfDropzone.classList.add('dragover');
+    });
+    pdfDropzone.addEventListener('dragleave', () => pdfDropzone.classList.remove('dragover'));
+    pdfDropzone.addEventListener('drop', async e => {
+      e.preventDefault();
+      pdfDropzone.classList.remove('dragover');
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      clearStatus(pdfStatus);
+      try {
+        const filePath = api.getPathForFile(file);
+        if (filePath) {
+          const res = await api.encodePdfPath(filePath);
+          applyEncodedPdf(res.fileName, res.pdfBytes, res.base64);
+        } else {
+          const buf = new Uint8Array(await file.arrayBuffer());
+          const res = await api.encodePdfBytes(buf);
+          applyEncodedPdf(file.name, res.pdfBytes, res.base64);
+        }
       } catch (err) {
         b64Output.value = '';
         copyB64Btn.disabled = true;
-        downloadTxtBtn.disabled = true;
-        showStatus(pdfStatus, err.message, true);
+        saveTxtBtn.disabled = true;
+        showStatus(pdfStatus, err.message || 'Encoding failed.', true);
       }
+    });
+
+    function applyEncodedPdf(fileName, pdfBytes, base64) {
+      clearStatus(pdfStatus);
+      lastPdfName = fileName.replace(/\.pdf$/i, '') || 'pdf';
+      lastRawBase64 = base64;
+      pdfFileMeta.textContent = `${fileName} (${formatBytes(pdfBytes)})`;
+      renderB64Output();
+      copyB64Btn.disabled = false;
+      saveTxtBtn.disabled = false;
+      showStatus(pdfStatus, `Encoded ${formatBytes(pdfBytes)} PDF into ${b64Output.value.length.toLocaleString()} Base64 characters.`, false);
     }
 
     function renderB64Output() {
@@ -512,7 +529,6 @@
         : lastRawBase64;
     }
 
-    setupDropzone(pdfDropzone, pdfFileInput, encodePdfFile);
     dataUriToggle.addEventListener('change', renderB64Output);
 
     copyB64Btn.addEventListener('click', async () => {
@@ -527,34 +543,40 @@
       }
     });
 
-    downloadTxtBtn.addEventListener('click', () => {
+    saveTxtBtn.addEventListener('click', async () => {
       if (!b64Output.value) return;
-      const blob = new Blob([b64Output.value], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const base = lastPdfFile ? lastPdfFile.name.replace(/\.pdf$/i, '') : 'pdf';
-      a.href = url;
-      a.download = base + '.base64.txt';
-      a.click();
-      URL.revokeObjectURL(url);
+      try {
+        const saved = await api.saveTextDialog(b64Output.value, lastPdfName + '.base64.txt');
+        if (saved) {
+          showStatus(pdfStatus, `Saved Base64 to ${saved.filePath} (${saved.chars.toLocaleString()} chars).`, false);
+        }
+      } catch (err) {
+        showStatus(pdfStatus, err.message || 'Failed to save text file.', true);
+      }
     });
 
     clearPdfBtn.addEventListener('click', () => {
-      lastPdfFile = null;
+      lastPdfName = 'pdf';
       lastRawBase64 = '';
       pdfFileMeta.textContent = '';
       b64Output.value = '';
       copyB64Btn.disabled = true;
-      downloadTxtBtn.disabled = true;
+      saveTxtBtn.disabled = true;
       clearStatus(pdfStatus);
     });
 
-    // --- Shutdown ---
-    document.getElementById('shutdownBtn').addEventListener('click', async () => {
-      try {
-        await fetch('/api/shutdown', { method: 'POST' });
-      } catch {}
-      document.body.innerHTML = '<div style="max-width:520px;margin:80px auto;text-align:center;font-family:sans-serif;color:#f1f5f9;"><h2>Server stopped</h2><p style="color:#94a3b8;">You can close this browser tab now.</p></div>';
+    // --- File opened from OS (Finder / Windows Explorer) ---
+    api.onOpenedFile(payload => {
+      if (!payload) return;
+      if (payload.kind === 'pdf') {
+        switchTab('pdf-to-b64');
+        applyEncodedPdf(payload.fileName, payload.pdfBytes, payload.base64);
+      } else if (payload.kind === 'base64') {
+        switchTab('b64-to-pdf');
+        loadBase64Content(payload.fileName, payload.size, payload.text);
+      } else if (payload.kind === 'error') {
+        showStatus(b64Status, payload.error, true);
+      }
     });
   </script>
 </body>
