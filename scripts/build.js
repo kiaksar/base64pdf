@@ -35,6 +35,7 @@ async function build() {
     ...commonOptions,
     platform: 'darwin',
     arch: 'x64',
+    icon: path.join(rootDir, 'assets', 'icon.icns'),
   });
   console.log(' ->', macX64);
 
@@ -43,6 +44,7 @@ async function build() {
     ...commonOptions,
     platform: 'darwin',
     arch: 'arm64',
+    icon: path.join(rootDir, 'assets', 'icon.icns'),
   });
   console.log(' ->', macArm64);
 
@@ -51,6 +53,7 @@ async function build() {
     ...commonOptions,
     platform: 'win32',
     arch: 'x64',
+    icon: path.join(rootDir, 'assets', 'icon.ico'),
   });
   console.log(' ->', winX64);
 

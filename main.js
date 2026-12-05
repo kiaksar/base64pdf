@@ -30,6 +30,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 580,
     title: 'Base64 <-> PDF Offline Converter',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: '#0f172a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -98,6 +99,8 @@ app.whenReady().then(() => {
   // Minimal native menu without external links
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
+  } else if (app.dock) {
+    app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png'));
   }
 
   createWindow();
