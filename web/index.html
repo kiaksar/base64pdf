@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Base64 ↔ PDF Offline Converter</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --radius: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 1.45rem;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 4px 0 0;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      background: var(--surface);
+      padding: 6px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #082f49;
+    }
+
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    label {
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+
+    input[type="text"] {
+      font-family: var(--font);
+      font-size: 0.92rem;
+    }
+
+    textarea {
+      min-height: 180px;
+      resize: vertical;
+    }
+
+    textarea:focus, input[type="text"]:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 26px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface-2);
+      transition: border-color 0.15s, background 0.15s;
+      margin-bottom: 14px;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone strong {
+      color: var(--accent);
+    }
+
+    .btn {
+      padding: 9px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #082f49;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: var(--danger);
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      display: none;
+    }
+
+    .status.show { display: block; }
+    .status.error {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+    .status.ok {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #bbf7d0;
+    }
+
+    .preview-wrap {
+      margin-top: 16px;
+      display: none;
+    }
+
+    .preview-wrap.show {
+      display: block;
+    }
+
+    iframe.pdf-preview {
+      width: 100%;
+      height: 460px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .spacer { flex: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Base64 ↔ PDF Converter <span class="badge">100% Offline</span></h1>
+        <p class="subtitle">All processing happens locally on your machine. Nothing leaves your computer.</p>
+      </div>
+      <button id="shutdownBtn" class="btn btn-danger" type="button">Stop Server</button>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="b64-to-pdf" type="button">Base64 → PDF</button>
+      <button class="tab-btn" data-tab="pdf-to-b64" type="button">PDF → Base64</button>
+    </div>
+
+    <!-- Tab 1: Base64 -> PDF -->
+    <section id="tab-b64-to-pdf" class="panel active">
+      <div id="b64Dropzone" class="dropzone">
+        <div>Drop a <strong>.txt / Base64 file</strong> here, or click to browse</div>
+        <input id="b64FileInput" type="file" accept=".txt,.b64,.base64,text/plain" hidden>
+      </div>
+
+      <label for="b64Input">Or paste Base64 string (raw Base64 or <code>data:application/pdf;base64,...</code>):</label>
+      <textarea id="b64Input" placeholder="JVBERi0xLjQK..."></textarea>
+
+      <div class="row" style="margin-top: 12px;">
+        <div style="flex: 1; min-width: 200px;">
+          <label for="pdfFilename">Output filename:</label>
+          <input id="pdfFilename" type="text" value="converted.pdf" placeholder="converted.pdf">
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="convertToPdfBtn" class="btn btn-primary" type="button">Convert &amp; Preview PDF</button>
+        <button id="downloadPdfBtn" class="btn" type="button" disabled>Download PDF</button>
+        <button id="clearB64Btn" class="btn" type="button">Clear</button>
+      </div>
+
+      <div id="b64Status" class="status"></div>
+
+      <div id="pdfPreviewWrap" class="preview-wrap">
+        <label style="display:block; margin-bottom:6px;">PDF Preview:</label>
+        <iframe id="pdfPreview" class="pdf-preview" title="PDF Preview"></iframe>
+      </div>
+    </section>
+
+    <!-- Tab 2: PDF -> Base64 -->
+    <section id="tab-pdf-to-b64" class="panel">
+      <div id="pdfDropzone" class="dropzone">
+        <div>Drop a <strong>.pdf file</strong> here, or click to browse</div>
+        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden>
+      </div>
+
+      <div class="row">
+        <label class="checkbox-label">
+          <input id="dataUriToggle" type="checkbox">
+          Include <code>data:application/pdf;base64,</code> prefix
+        </label>
+        <span class="spacer"></span>
+        <span id="pdfFileMeta" style="font-size:0.85rem; color:var(--muted);"></span>
+      </div>
+
+      <label for="b64Output">Base64 output:</label>
+      <textarea id="b64Output" readonly placeholder="Select or drop a PDF above to generate Base64..."></textarea>
+
+      <div class="row" style="margin-top: 12px;">
+        <button id="copyB64Btn" class="btn btn-primary" type="button" disabled>Copy Base64</button>
+        <button id="downloadTxtBtn" class="btn" type="button" disabled>Download .txt</button>
+        <button id="clearPdfBtn" class="btn" type="button">Clear</button>
+      </div>
+
+      <div id="pdfStatus" class="status"></div>
+    </section>
+  </div>
+
+  <script>
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function showStatus(el, msg, isError) {
+      el.textContent = msg;
+      el.className = 'status show ' + (isError ? 'error' : 'ok');
+    }
+
+    function clearStatus(el) {
+      el.textContent = '';
+      el.className = 'status';
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    // --- Base64 -> PDF ---
+    const b64Dropzone = document.getElementById('b64Dropzone');
+    const b64FileInput = document.getElementById('b64FileInput');
+    const b64Input = document.getElementById('b64Input');
+    const pdfFilename = document.getElementById('pdfFilename');
+    const convertToPdfBtn = document.getElementById('convertToPdfBtn');
+    const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+    const clearB64Btn = document.getElementById('clearB64Btn');
+    const b64Status = document.getElementById('b64Status');
+    const pdfPreviewWrap = document.getElementById('pdfPreviewWrap');
+    const pdfPreview = document.getElementById('pdfPreview');
+
+    let currentPdfUrl = null;
+    let currentPdfName = 'converted.pdf';
+
+    function setupDropzone(zone, input, onFile) {
+      zone.addEventListener('click', () => input.click());
+      zone.addEventListener('dragover', e => {
+        e.preventDefault();
+        zone.classList.add('dragover');
+      });
+      zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+      zone.addEventListener('drop', e => {
+        e.preventDefault();
+        zone.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          onFile(e.dataTransfer.files[0]);
+        }
+      });
+      input.addEventListener('change', () => {
+        if (input.files && input.files[0]) {
+          onFile(input.files[0]);
+          input.value = '';
+        }
+      });
+    }
+
+    setupDropzone(b64Dropzone, b64FileInput, async file => {
+      clearStatus(b64Status);
+      b64Input.value = await file.text();
+      const base = file.name.replace(/\.[^.]+$/, '');
+      if (base) pdfFilename.value = base + '.pdf';
+      showStatus(b64Status, `Loaded ${file.name} (${formatBytes(file.size)}). Click "Convert & Preview PDF".`, false);
+    });
+
+    convertToPdfBtn.addEventListener('click', async () => {
+      clearStatus(b64Status);
+      const raw = b64Input.value.trim();
+      if (!raw) {
+        showStatus(b64Status, 'Please paste Base64 text or drop a Base64 file first.', true);
+        return;
+      }
+      convertToPdfBtn.disabled = true;
+      convertToPdfBtn.textContent = 'Converting...';
+      try {
+        const res = await fetch('/api/decode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ base64: raw, filename: pdfFilename.value })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({ error: 'Conversion failed' }));
+          throw new Error(errData.error || 'Conversion failed');
+        }
+        const blob = await res.blob();
+        if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = URL.createObjectURL(blob);
+        currentPdfName = (pdfFilename.value.trim() || 'converted.pdf');
+        if (!currentPdfName.toLowerCase().endsWith('.pdf')) currentPdfName += '.pdf';
+
+        pdfPreview.src = currentPdfUrl;
+        pdfPreviewWrap.classList.add('show');
+        downloadPdfBtn.disabled = false;
+        showStatus(b64Status, `Valid PDF generated (${formatBytes(blob.size)}).`, false);
+      } catch (err) {
+        showStatus(b64Status, err.message, true);
+      } finally {
+        convertToPdfBtn.disabled = false;
+        convertToPdfBtn.textContent = 'Convert & Preview PDF';
+      }
+    });
+
+    downloadPdfBtn.addEventListener('click', () => {
+      if (!currentPdfUrl) return;
+      const a = document.createElement('a');
+      a.href = currentPdfUrl;
+      a.download = currentPdfName;
+      a.click();
+    });
+
+    clearB64Btn.addEventListener('click', () => {
+      b64Input.value = '';
+      clearStatus(b64Status);
+      pdfPreview.src = 'about:blank';
+      pdfPreviewWrap.classList.remove('show');
+      downloadPdfBtn.disabled = true;
+      if (currentPdfUrl) {
+        URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = null;
+      }
+    });
+
+    // --- PDF -> Base64 ---
+    const pdfDropzone = document.getElementById('pdfDropzone');
+    const pdfFileInput = document.getElementById('pdfFileInput');
+    const dataUriToggle = document.getElementById('dataUriToggle');
+    const pdfFileMeta = document.getElementById('pdfFileMeta');
+    const b64Output = document.getElementById('b64Output');
+    const copyB64Btn = document.getElementById('copyB64Btn');
+    const downloadTxtBtn = document.getElementById('downloadTxtBtn');
+    const clearPdfBtn = document.getElementById('clearPdfBtn');
+    const pdfStatus = document.getElementById('pdfStatus');
+
+    let lastPdfFile = null;
+    let lastRawBase64 = '';
+
+    async function encodePdfFile(file) {
+      clearStatus(pdfStatus);
+      lastPdfFile = file;
+      pdfFileMeta.textContent = `${file.name} (${formatBytes(file.size)})`;
+      const form = new FormData();
+      form.append('file', file);
+      form.append('dataUri', 'false');
+      try {
+        const res = await fetch('/api/encode', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Encoding failed');
+        lastRawBase64 = data.base64;
+        renderB64Output();
+        copyB64Btn.disabled = false;
+        downloadTxtBtn.disabled = false;
+        showStatus(pdfStatus, `Encoded ${formatBytes(data.pdfBytes)} PDF into ${data.base64Length.toLocaleString()} Base64 characters.`, false);
+      } catch (err) {
+        b64Output.value = '';
+        copyB64Btn.disabled = true;
+        downloadTxtBtn.disabled = true;
+        showStatus(pdfStatus, err.message, true);
+      }
+    }
+
+    function renderB64Output() {
+      if (!lastRawBase64) return;
+      b64Output.value = dataUriToggle.checked
+        ? 'data:application/pdf;base64,' + lastRawBase64
+        : lastRawBase64;
+    }
+
+    setupDropzone(pdfDropzone, pdfFileInput, encodePdfFile);
+    dataUriToggle.addEventListener('change', renderB64Output);
+
+    copyB64Btn.addEventListener('click', async () => {
+      if (!b64Output.value) return;
+      try {
+        await navigator.clipboard.writeText(b64Output.value);
+        showStatus(pdfStatus, 'Copied Base64 to clipboard.', false);
+      } catch {
+        b64Output.select();
+        document.execCommand('copy');
+        showStatus(pdfStatus, 'Copied Base64 to clipboard.', false);
+      }
+    });
+
+    downloadTxtBtn.addEventListener('click', () => {
+      if (!b64Output.value) return;
+      const blob = new Blob([b64Output.value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const base = lastPdfFile ? lastPdfFile.name.replace(/\.pdf$/i, '') : 'pdf';
+      a.href = url;
+      a.download = base + '.base64.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    clearPdfBtn.addEventListener('click', () => {
+      lastPdfFile = null;
+      lastRawBase64 = '';
+      pdfFileMeta.textContent = '';
+      b64Output.value = '';
+      copyB64Btn.disabled = true;
+      downloadTxtBtn.disabled = true;
+      clearStatus(pdfStatus);
+    });
+
+    // --- Shutdown ---
+    document.getElementById('shutdownBtn').addEventListener('click', async () => {
+      try {
+        await fetch('/api/shutdown', { method: 'POST' });
+      } catch {}
+      document.body.innerHTML = '<div style="max-width:520px;margin:80px auto;text-align:center;font-family:sans-serif;color:#f1f5f9;"><h2>Server stopped</h2><p style="color:#94a3b8;">You can close this browser tab now.</p></div>';
+    });
+  </script>
+</body>
+</html>
